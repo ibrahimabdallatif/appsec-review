@@ -601,6 +601,32 @@ class HitsTest(unittest.TestCase):
         hits = inventory.sink_hits("a.py", "os.system(cmd)", "python", patterns.PYTHON)
         self.assertEqual([(h["kind"], h["area"], h["line"]) for h in hits], [("command", "injection-input", 1)])
 
+    def test_wrapped_sink_reported_on_first_line_with_its_text(self):
+        text = "x = 1\nreturn db.query(\n  `select * from cards where id = ${id}`\n);\n"
+        hits = inventory.sink_hits("a.js", text, "node-backend", patterns.NODE_BACKEND)
+        self.assertEqual([(h["kind"], h["line"]) for h in hits], [("sql", 2)])
+        self.assertEqual(hits[0]["text"], "return db.query( `select * from cards where id = ${id}` );")
+
+    def test_wrapped_python_sql_sinks(self):
+        for text in ('cursor.execute(\n    f"select * from t where id = {card_id}"\n)\n',
+                     "cursor.execute(\n    \"select * from t where name = '%s'\" % (name,)\n)\n",
+                     "cursor.execute(\n    \"select * from t where name = '{}'\".format(name)\n)\n"):
+            hits = inventory.sink_hits("a.py", text, "python", patterns.PYTHON)
+            self.assertEqual([(h["kind"], h["line"]) for h in hits], [("sql", 1)], text)
+
+    def test_wrapped_parameterised_query_is_not_a_sink(self):
+        for path, text, stack, spec in (
+                ("a.py", 'cursor.execute(\n    "select * from t where id = %s",\n    (card_id,),\n)\n', "python",
+                 patterns.PYTHON),
+                ("a.js", "db.query(\n  'select * from t where id = $1',\n  [id],\n);\n", "node-backend",
+                 patterns.NODE_BACKEND)):
+            self.assertEqual(inventory.sink_hits(path, text, stack, spec), [], text)
+
+    def test_wrapped_sink_inside_another_call_reported_once(self):
+        text = "send(\n  db.query(`select * from t where id = ${id}`),\n)\n"
+        hits = inventory.sink_hits("a.js", text, "node-backend", patterns.NODE_BACKEND)
+        self.assertEqual([(h["kind"], h["line"]) for h in hits], [("sql", 2)])
+
     def test_dedupe(self):
         hits = [{"a": 1, "b": 2, "s": "x"}, {"a": 1, "b": 2, "s": "y"}, {"a": 2, "b": 2, "s": "z"}]
         self.assertEqual([h["s"] for h in inventory.dedupe(hits, ("a", "b"))], ["x", "z"])
