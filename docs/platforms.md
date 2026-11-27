@@ -76,8 +76,8 @@ Open the repository to review, not the skill repository, after a user-level inst
 | Cursor | `/appsec-review` | `/appsec-review whole repo` | `/appsec-review deep` | the same, and say sequential |
 | Codex | `/skills`, then appsec-review, or `$appsec-review` | ask for the whole repository | say deep | say sequential |
 
-With no scope, the review is `diff`: the current branch against its base (`develop` if it exists, otherwise
-`main`) plus uncommitted changes. `deep` runs only when you say deep.
+With no scope, the review is `diff`: the current branch against its base (the closest of the remote's default
+branch, `develop`, `main`, `master` and `trunk`) plus uncommitted changes. `deep` runs only when you say deep.
 
 ## Parallel and sequential
 

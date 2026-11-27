@@ -31,9 +31,10 @@ Open the repository you want to review.
 | Cursor | `/appsec-review` |
 | Codex | `/skills`, then appsec-review, or `$appsec-review` |
 
-With no arguments the skill reviews the current branch's changes against its base branch (`develop` if it
-exists, else `main`) plus uncommitted changes, in `diff` mode. This is the fastest way to see what it does.
-Say "sequential" in the same request when you do not want subagents. The checks do not change.
+With no arguments the skill reviews the current branch's changes against its base branch (the closest of the
+remote's default branch, `develop`, `main`, `master` and `trunk`) plus uncommitted changes, in `diff` mode.
+This is the fastest way to see what it does. Say "sequential" in the same request when you do not want
+subagents. The checks do not change.
 
 When that looks useful, review the whole repository:
 
