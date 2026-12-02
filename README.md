@@ -8,9 +8,9 @@
 <h1 align="center">appsec-review</h1>
 
 <p align="center">
-  <b>Threat-model-driven security reviews: full attack surface coverage, every finding verified by an independent pass and scored with CVSS 4.0.</b><br>
-  Claude Code, Cursor and Codex load this one skill folder. Spring, Node.js, Python, PHP, .NET and Go back ends, browser front ends, mobile apps, Supabase and Firebase,
-  CI pipelines, containers and infrastructure as code.
+  <b>Find real security bugs in your code before attackers do.</b><br>
+  An AI skill for Claude Code, Cursor and Codex that reviews your code like a security auditor: it maps every
+  entry point, tries to disprove each finding before reporting it, and gives you the exploit path and a fix.
 </p>
 
 <p align="center">
@@ -29,6 +29,26 @@
   <a href="https://ibrahimabdallatif.github.io/appsec-review/sample-report.html">Sample report</a> ·
   <a href="CONTRIBUTING.md">Contributing</a>
 </p>
+
+## ⚡ Try it in a minute
+
+```sh
+npx skills add ibrahimabdallatif/appsec-review --skill appsec-review -g -a claude-code -a cursor -a codex -y
+```
+
+Then, inside the repository you want reviewed, run `/appsec-review` in Claude Code or Cursor (`$appsec-review`
+in Codex). It reviews your current branch and lists each finding with `file:line`, the attack and a fix.
+[See a sample report →](https://ibrahimabdallatif.github.io/appsec-review/sample-report.html)
+
+- **Finds the bugs scanners miss**: IDOR, broken authorization, auth bypass, injection, payment and
+  race-condition flaws
+- **Fewer false alarms**: a second agent tries to disprove every finding, and rejected ones are listed with the
+  line of code that stops the attack
+- **Fixes you can apply**: each finding points to `file:line`, shows the attack and a fix that uses your own code
+- **Knows your stack**: Spring, Node.js, Python, PHP, .NET, Go, web front ends, mobile, Supabase/Firebase, CI and IaC
+- **Fits your pipeline**: fails builds on serious findings, scores with CVSS 4.0 and exports SARIF
+
+Other install options and commands: [Installation](#-installation).
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/assets/pipeline-dark.svg">
@@ -170,10 +190,18 @@ report says when no stack file matched.
 | **RFC 10017** | OAuth 2.0 for browser-based apps |
 | **CVSS 4.0** | Severity scoring, computed by script |
 
-## 🚀 Quick start
+## 🚀 Installation
 
 Install the skill once, then invoke it inside the repository you want reviewed. Exact commands, sequential
 mode and the test boundary are in [docs/platforms.md](docs/platforms.md).
+
+The quickest way is the skills CLI (needs Node.js; it writes a snapshot of the skill):
+
+```sh
+npx skills add ibrahimabdallatif/appsec-review --skill appsec-review -g -a claude-code -a cursor -a codex -y
+```
+
+To stay up to date with `git pull` instead, clone the repository and link it (Python only, no Node.js):
 
 ```sh
 git clone https://github.com/ibrahimabdallatif/appsec-review.git
@@ -185,12 +213,6 @@ That links `skills/appsec-review/` into the Claude Code, Cursor and Codex user s
 copy the methodology. Existing links are left alone unless `--replace` is passed; a real directory is never
 deleted. The link installer is tested on Linux and Windows, using Windows junctions when symlink permission is
 unavailable.
-
-Or copy via the skills CLI (this writes a snapshot, not a link):
-
-```sh
-npx skills add ibrahimabdallatif/appsec-review --skill appsec-review -g -a claude-code -a cursor -a codex -y
-```
 
 | Host | Invoke |
 |---|---|
