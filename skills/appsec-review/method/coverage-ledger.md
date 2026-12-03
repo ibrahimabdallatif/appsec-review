@@ -6,7 +6,7 @@ checks is. Validate it with `method/ledger.py`.
 
 | Review mode (SKILL.md "Review modes") | Ledger |
 |---|---|
-| `diff` | **None.** The result's "checked and found clean" list is enough. If a ledger already exists for the repository, leave it untouched. |
+| `diff` | **None.** The result's "checked and found clean" list is enough. If a ledger already exists for the repository, leave it untouched. The run writes a findings file instead, for the CI gate ("Findings file of a `diff` run"). |
 | `standard` | Coarse units: one per **module** (a controller, router, handler file, consumer, screen or config file) × category. `surface` is the file path, with no `#route` part. |
 | `deep` | Fine units: one per **entry point** (route, handler, consumer, screen, deep link) × category. `surface` is `<path>#<route or handler>`. |
 
@@ -104,6 +104,34 @@ per repository.
   from the coverage units in the summary.
 - **chain**: on a finding from the chain pass, the keys of the two or more findings it combines (never rejected
   findings or other chains). It is `needs_confirmation` while any link is, and more severe than its worst link.
+
+## Findings file of a `diff` run
+
+`diff` mode keeps no ledger. So that a pull request can be gated, it writes one small file instead, to the
+`findings` path from `review_paths.py`, and replaces it on every `diff` run:
+
+```json
+{
+  "repo": "card-service",
+  "source_ref": "<HEAD commit sha>",
+  "base_ref": "<merge-base sha>",
+  "scope": "diff",
+  "stopped_early": false,
+  "findings": [
+    {"key": "cards/reveal-without-step-up", "title": "Card reveal without OTP step-up",
+     "decision": "confirmed", "severity": "critical", "paths": ["src/main/java/.../CardController.java"]}
+  ]
+}
+```
+
+- **findings**: every verified finding, rejected ones included, with the same fields and rules as the ledger's
+  findings (`severity_if_confirmed`, `disproof`, `proposed_severity`, `rejection_reviewed`, `layer`, `chain`).
+  Add `layers` as in the ledger when the repository has more than one.
+- **stopped_early**: `true` when the user stopped the run. The validator then rejects the file, so a gate never
+  passes on a review that did not finish.
+- Validate it with `python -I <skill folder>/method/ledger.py --findings <findings path>`. In CI, `--fail-on`,
+  `--accepted` and `--sarif` work as they do for a ledger (`docs/ci-pipeline.md`).
+- Like the ledger, it holds attack details: never commit it or copy it into the repository.
 
 ## Unit status
 

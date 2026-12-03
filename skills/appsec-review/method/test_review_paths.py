@@ -19,12 +19,14 @@ class ReviewPathsTest(unittest.TestCase):
         self.assertEqual(found["dir"], expected)
         self.assertEqual(found["html"], os.path.join(expected, "report.html"))
         self.assertEqual(found["markdown"], os.path.join(expected, "report.md"))
+        self.assertEqual(found["findings"], os.path.join(expected, "findings.json"))
         glued = os.path.abspath(home) + ".appsec-review"
         self.assertFalse(found["html"].startswith(glued))
         self.assertNotIn("beshir.appsec-review", found["html"])
         printed = review_paths.format_paths(found)
         self.assertIn("- HTML: %s" % found["html"], printed)
         self.assertIn("- Markdown: %s" % found["markdown"], printed)
+        self.assertIn("findings: %s" % found["findings"], printed)
 
     def test_rejects_a_path_as_a_repository_name(self):
         for name in ("", "  ", ".", "..", "a/b", "a\\b", "C:repo"):

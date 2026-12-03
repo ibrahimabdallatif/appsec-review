@@ -45,7 +45,7 @@ The method files in `method/` are not checklists; they define how the review run
 | File | Purpose |
 |---|---|
 | `method/coverage-ledger.md` | The coverage ledger: units (entry point × category), statuses, later runs |
-| `method/ledger.py` | Ledger validator, coverage summary and the `--fail-on` CI gate (`test_ledger.py` holds its tests) |
+| `method/ledger.py` | Ledger validator, coverage summary and the `--fail-on` CI gate, also for a `diff` run's findings file (`test_ledger.py` holds its tests) |
 | `method/threat-model.md` | Threat model, abuse paths and the chain pass (`standard` and `deep`; the chain pass in every mode) |
 | `method/threat_model.py` | Validation of the threat model, abuse paths and chains, called by `ledger.py` (`test_threat_model.py` holds its tests) |
 | `method/accepted_risks.py` | Accepted-risk file for the gate's `--accepted` option (`test_accepted_risks.py` holds its tests) |
@@ -56,7 +56,7 @@ The method files in `method/` are not checklists; they define how the review run
 | `method/inventory.py` | Lists entry points and sinks by script, so every run seeds the same ledger units (`inventory_patterns.py` holds the per-stack patterns, `test_inventory.py` the tests) |
 | `method/orchestration.md` | Coordinator, hunter, verifier and coverage reviewer on Claude Code, Cursor and Codex, including the sequential fallback. Read at step 0 |
 | `method/parallel_mode.py` | Prints `parallel` or `sequential` for this run (`test_parallel_mode.py`) |
-| `method/review_paths.py` | Absolute inventory, ledger and report paths. Run before writing any of them (`test_review_paths.py`) |
+| `method/review_paths.py` | Absolute inventory, ledger, findings file and report paths. Run before writing any of them (`test_review_paths.py`) |
 | `method/finding-contract.md` | Where an existing finding's fields live. Not a second schema. Read at the report step |
 | `evals/benchmark.py` | Not used during a review. Scores one run's ledger, or several runs' for stability, against a benchmark of known findings, to check the skill after changes (`CONTRIBUTING.md` in the skill's GitHub repository) |
 
@@ -130,7 +130,8 @@ never selects `deep` mode.
    that category. If no stack file fits, use the framework's own documentation and say so.
    Read a method file only when its step runs: `method/coverage-ledger.md` and `method/threat-model.md` at
    step 5 (not in `diff` mode), `method/hunters.md` at step 6, `method/verifier.md` at step 8 (and
-   `method/threat-model.md` section 3 for the chain pass in `diff`). Read `report/` and `method/finding-contract.md` only at the report step (Report).
+   `method/threat-model.md` section 3 for the chain pass in `diff`, and the "Findings file of a `diff` run"
+   section of `method/coverage-ledger.md` at step 9 in `diff`). Read `report/` and `method/finding-contract.md` only at the report step (Report).
 5. **Seed the coverage ledger** (`standard` and `deep` only). Seed the units from the inventory, map the trust
    boundaries and any entry points the inventory missed, then write the ledger units at the mode's granularity,
    plus the hunter units, as `method/coverage-ledger.md` describes. Then write the threat model and the abuse
@@ -171,11 +172,17 @@ never selects `deep` mode.
    verify your own candidates in the same pass that found them. Then run the chain pass over the findings that
    were not rejected (`method/threat-model.md`, section 3) and verify each chain as `method/verifier.md`
    ("Chains") says.
-9. **Close the ledger** (`standard` and `deep` only). Link the verified findings, run the gap pass, and validate with
+9. **Close the ledger** (`standard` and `deep`; `diff` writes a findings file instead, see below). Link the
+   verified findings, run the gap pass, and validate with
    `python -I <skill folder>/method/ledger.py <ledger path> --inventory <inventory path>`, using the paths
    `review_paths.py` printed. Fix every error before writing
    the result. A candidate
    the gap pass turns up goes through step 8 before it is reported.
+   In `diff` mode, write the findings file instead, so a pull request can be gated: run
+   `python -I <skill folder>/method/review_paths.py <repo-name> --mkdir`, write the verified findings (rejected
+   ones included) to the printed `findings` path in the form `method/coverage-ledger.md` ("Findings file of a
+   `diff` run") gives, and validate it with `python -I <skill folder>/method/ledger.py --findings <findings path>`.
+   Fix every error before writing the result.
 
 ## Multi-repository reviews
 

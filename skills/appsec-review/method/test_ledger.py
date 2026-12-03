@@ -560,16 +560,64 @@ class CheckInventoryTest(unittest.TestCase):
         self.assertEqual(len(errors), 3)
 
 
+def findings_file(findings=(), **fields):
+    data = {"repo": "cards", "source_ref": "abc123", "base_ref": "def456", "scope": "diff", "stopped_early": False,
+            "findings": list(findings)}
+    data.update(fields)
+    return data
+
+
+class ValidateFindingsTest(unittest.TestCase):
+    def test_valid(self):
+        rejected = finding(key="otp-brute", decision="rejected", severity=None, proposed_severity="warning",
+                           disproof="src/api/Otp.java:57 attempt counter")
+        self.assertEqual(ledger.validate_findings(findings_file([finding(), rejected])), [])
+
+    def test_no_findings_is_valid(self):
+        self.assertEqual(ledger.validate_findings(findings_file()), [])
+
+    def test_missing_keys(self):
+        errors = ledger.validate_findings({"repo": "cards", "findings": []})
+        self.assertIn("findings file: missing 'source_ref'", errors)
+        self.assertIn("findings file: missing 'stopped_early'", errors)
+
+    def test_scope_must_be_diff(self):
+        self.assertIn("findings file: scope must be diff", ledger.validate_findings(findings_file(scope="repo")))
+
+    def test_unfinished_run_is_invalid(self):
+        errors = ledger.validate_findings(findings_file(stopped_early=True))
+        self.assertEqual(errors, ["findings file: the review did not finish (stopped_early must be false)"])
+
+    def test_findings_are_checked_like_the_ledger(self):
+        errors = ledger.validate_findings(findings_file([finding(severity=None), finding(title="C9")]))
+        self.assertTrue(any("confirmed needs a severity" in e for e in errors), errors)
+        self.assertIn("duplicate finding key 'cards-idor'", errors)
+
+    def test_layers_are_checked(self):
+        doc = findings_file([finding()], layers=["backend", "mobile"])
+        self.assertTrue(any("needs a layer" in e for e in ledger.validate_findings(doc)))
+
+    def test_top_level_and_findings_must_be_objects(self):
+        self.assertEqual(ledger.validate_findings([]), ["findings file: top level must be an object"])
+        self.assertIn("findings file: findings must be a list of objects",
+                      ledger.validate_findings(findings_file(findings=["x"])))
+
+
 class ParseArgsTest(unittest.TestCase):
     def test_ledger_only(self):
         self.assertEqual(ledger.parse_args(["l.json"]),
-                         {"ledger": "l.json", "inventory": None, "fail_on": None, "accepted": None, "sarif": None})
+                         {"ledger": "l.json", "findings": False, "inventory": None, "fail_on": None,
+                          "accepted": None, "sarif": None})
 
     def test_all_options_any_order(self):
         parsed = ledger.parse_args(["l.json", "--accepted", "a.json", "--fail-on", "bug", "--inventory", "i.json",
                                     "--sarif", "o.sarif"])
-        self.assertEqual(parsed, {"ledger": "l.json", "inventory": "i.json", "fail_on": "bug", "accepted": "a.json",
-                                  "sarif": "o.sarif"})
+        self.assertEqual(parsed, {"ledger": "l.json", "findings": False, "inventory": "i.json", "fail_on": "bug",
+                                  "accepted": "a.json", "sarif": "o.sarif"})
+
+    def test_findings_file(self):
+        parsed = ledger.parse_args(["--findings", "f.json", "--fail-on", "bug"])
+        self.assertEqual((parsed["ledger"], parsed["findings"], parsed["fail_on"]), ("f.json", True, "bug"))
 
     def test_accepted_with_sarif_only(self):
         parsed = ledger.parse_args(["l.json", "--accepted", "a.json", "--sarif", "o.sarif"])
@@ -577,7 +625,8 @@ class ParseArgsTest(unittest.TestCase):
 
     def test_bad_usage(self):
         for args in ([], ["l.json", "--other", "x"], ["l.json", "--inventory"], ["l.json", "--fail-on", "high"],
-                     ["l.json", "--inventory", "a", "--inventory", "b"], ["l.json", "--accepted", "a.json"]):
+                     ["l.json", "--inventory", "a", "--inventory", "b"], ["l.json", "--accepted", "a.json"],
+                     ["--findings"], ["--findings", "f.json", "--inventory", "i.json"]):
             self.assertIsNone(ledger.parse_args(args), args)
 
 
@@ -787,6 +836,37 @@ class MainTest(unittest.TestCase):
     def test_valid_returns_0(self):
         data = ledger_with([unit(area="wildcard")])
         self.assertEqual(self.run_main([self.write(data)]), 0)
+
+    def test_findings_file_gate(self):
+        path = self.write(findings_file([finding(severity="bug")]))
+        self.assertEqual(self.run_main(["--findings", path, "--fail-on", "bug"]), 3)
+        self.assertEqual(self.run_main(["--findings", path, "--fail-on", "critical"]), 0)
+
+    def test_findings_file_needs_confirmation_counts_if_confirmed(self):
+        pending = finding(decision="needs_confirmation", severity=None, severity_if_confirmed="critical")
+        path = self.write(findings_file([pending]))
+        self.assertEqual(self.run_main(["--findings", path, "--fail-on", "bug"]), 3)
+
+    def test_findings_file_accepted_risk_passes(self):
+        accepted = {"accepted": [acceptance(text="cards-idor", expires="2999-12-31")]}
+        args = ["--findings", self.write(findings_file([finding()])), "--fail-on", "bug",
+                "--accepted", self.write(accepted)]
+        self.assertEqual(self.run_main(args), 0)
+
+    def test_unfinished_findings_file_returns_1(self):
+        path = self.write(findings_file(stopped_early=True))
+        self.assertEqual(self.run_main(["--findings", path, "--fail-on", "critical"]), 1)
+
+    def test_findings_file_prints_findings_line_without_coverage(self):
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            self.assertEqual(ledger.main(["--findings", self.write(findings_file([finding()]))]), 0)
+        self.assertIn("Findings: 1 root causes: 1 critical", out.getvalue())
+        self.assertNotIn('"units"', out.getvalue())
+
+    def test_ledger_is_not_a_findings_file(self):
+        data = ledger_with([unit(area="wildcard")])
+        self.assertEqual(self.run_main(["--findings", self.write(data)]), 1)
 
 
 if __name__ == "__main__":
