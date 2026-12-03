@@ -74,11 +74,11 @@ def token_usage(budget_start, budget_end, subagents):
 
 
 def describe_usage(usage):
-    """One line for the run summary."""
+    """One line for the run summary. With the main session unknown, the total is unknown when no subagent ran."""
     main_text = "not shown by this session" if usage["main"] is None else format_tokens(usage["main"])
     total_text = format_tokens(usage["total"])
     if usage["main"] is None:
-        total_text += " (subagents only)"
+        total_text = "unknown" if usage["subagent_count"] == 0 else total_text + " (subagents only)"
     return "main session %s | %d subagent(s) %s | total %s" % (
         main_text, usage["subagent_count"], format_tokens(usage["subagents"]), total_text)
 
