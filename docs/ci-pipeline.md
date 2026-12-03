@@ -199,8 +199,21 @@ credential to `ANTHROPIC_API_KEY`, run the review, then run the gate and fail th
   intended CI use.
 - **High-stakes services:** a scheduled `deep` run (`/appsec-review deep`) takes several times longer and uses
   much more tokens; run it weekly or before a release rather than on every build.
-- **Pull requests:** not supported for gating yet. `diff` mode, the right mode for a PR, writes no ledger, so the
-  gate has nothing to read. Run `diff` reviews on PRs for their report only, and gate on the nightly run.
+- **Pull requests:** `diff` mode, the right mode for a PR, keeps no ledger. It writes a small findings file
+  (`findings.json` in the review folder) instead, and `ledger.py --findings` gates it with the same exit codes,
+  `--fail-on` and `--accepted`. A PR stage, after the Install stage:
+
+  ```sh
+  REPO=$(basename "$PWD")
+  rm -f "$REVIEW_DIR/$REPO/findings.json"    # never gate on an earlier run's file
+  claude -p "/appsec-review the current branch against origin/$CHANGE_TARGET" \
+    --add-dir "$REVIEW_DIR" --allowedTools <the same rules as the Security review stage> \
+    > "$REVIEW_DIR/$REPO-pr-review.txt"
+  python -I "$SKILL_DIR/method/ledger.py" --findings "$REVIEW_DIR/$REPO/findings.json" --fail-on "$FAIL_ON"
+  ```
+
+  `CHANGE_TARGET` is the PR's target branch in a Jenkins multibranch job. A run that stopped early, or wrote no
+  file, fails the gate with exit `1`. Keep the nightly `standard` run: a PR review covers only the change.
 
 ## Cost and time
 

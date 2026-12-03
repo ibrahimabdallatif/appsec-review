@@ -8,7 +8,8 @@ The review directory is <home>/.appsec-review/<repo-name>. Build it with
 os.path.join. Do not expand "~/.appsec-review" by replacing "~/" : on Windows
 that deletes the separator and produces "C:\\Users\\name.appsec-review".
 
-Prints one "key: path" line for dir, html, markdown, inventory and ledger.
+Prints one "key: path" line for dir, html, markdown, inventory, ledger and findings (the findings file of a
+`diff` run, which ledger.py --findings gates).
 Copy those paths unchanged. --mkdir creates the directory and nothing else.
 """
 import os
@@ -16,7 +17,7 @@ import sys
 
 sys.dont_write_bytecode = True
 
-KEYS = ("dir", "html", "markdown", "inventory", "ledger")
+KEYS = ("dir", "html", "markdown", "inventory", "ledger", "findings")
 
 
 def repository_name(name):
@@ -32,7 +33,7 @@ def repository_name(name):
 
 
 def review_paths(name, home=None):
-    """Absolute dir, report, inventory and ledger paths for one repository."""
+    """Absolute dir, report, inventory, ledger and findings paths for one repository."""
     folder = repository_name(name)
     root = os.path.abspath(home if home is not None else os.path.expanduser("~"))
     directory = os.path.join(root, ".appsec-review", folder)
@@ -42,6 +43,7 @@ def review_paths(name, home=None):
         "markdown": os.path.join(directory, "report.md"),
         "inventory": os.path.join(directory, "inventory.json"),
         "ledger": os.path.join(directory, "coverage-ledger.json"),
+        "findings": os.path.join(directory, "findings.json"),
     }
 
 
