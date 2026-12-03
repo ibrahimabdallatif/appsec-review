@@ -114,7 +114,10 @@ never selects `deep` mode.
    with `--stack <name>` for any it missed. Its entry points and sinks are the fixed starting list for steps 5
    and 6; the stack files' entry point lists still apply to what the patterns can't see.
 3. **Scope.** Use what the user named. If they named nothing, review the current branch's changes against its base
-   branch (`git merge-base HEAD <base>`; use `develop` when it exists, else `main`) plus uncommitted changes. A
+   branch (`git merge-base HEAD <base>`) plus uncommitted changes. The base is whichever of the remote's default
+   branch (`git symbolic-ref --short refs/remotes/origin/HEAD`), `develop`, `main`, `master` and `trunk` exists
+   and is the fewest commits behind HEAD (`git rev-list --count <base>..HEAD`); on a tie, the remote's default.
+   Name it in the run summary. A
    multi-repository review covers each whole repository unless the user narrowed it. For a whole-repo or
    single-endpoint review, start from the entry points the stack file lists (routes, handlers and controllers;
    for front ends and apps, routes, screens, API clients, deep links and message listeners) and follow each input
@@ -246,7 +249,7 @@ The last block of every result, followed only by the report (when one is built) 
 
 ```
 Run summary
-- Mode: <diff|standard|deep>
+- Mode: <diff against <base>|standard|deep>
 - Delegation: <parallel|sequential> (<reason from parallel_mode.py, plus a host fallback reason when a spawn failed>)
 - Time: <python -I <skill folder>/method/run_stats.py <start value>>
 - Tokens: <python -I <skill folder>/method/run_stats.py --tokens <budget at start> <budget at end> <tokens per subagent ...>>
