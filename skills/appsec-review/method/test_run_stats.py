@@ -107,6 +107,10 @@ class DescribeUsageTest(unittest.TestCase):
         self.assertIn("not shown by this session", text)
         self.assertIn("(subagents only)", text)
 
+    def test_unknown_main_without_subagents_is_not_zero(self):
+        text = elapsed.describe_usage(elapsed.token_usage(None, None, []))
+        self.assertEqual(text, "main session not shown by this session | 0 subagent(s) 0 | total unknown")
+
 
 class TokensCommandTest(unittest.TestCase):
     def test_prints_summary(self):
@@ -118,6 +122,11 @@ class TokensCommandTest(unittest.TestCase):
         code, out = run(["--tokens", "-", "-", "30000", "20000"], lambda: 0)
         self.assertEqual(code, 0)
         self.assertIn("2 subagent(s) 50,000", out)
+
+    def test_unknown_budget_without_subagents(self):
+        code, out = run(["--tokens", "-", "-"], lambda: 0)
+        self.assertEqual(code, 0)
+        self.assertIn("total unknown", out)
 
     def test_bad_input(self):
         self.assertEqual(run(["--tokens", "x", "1"], lambda: 0)[0], 2)
