@@ -126,7 +126,6 @@ pipeline {
     SKILL_SRC  = "${env.HOME}/appsec-review-src"            // checkout of the skill repository
     SKILL_DIR  = "${env.HOME}/.claude/skills/appsec-review"
     REVIEW_DIR = "${env.HOME}/.appsec-review"              // outside the workspace: ledgers hold attack details
-    ACCEPTED   = credentials('appsec-accepted-risks')       // secret file; drop it and --accepted if unused
   }
 
   stages {
@@ -151,13 +150,17 @@ pipeline {
           mkdir -p "$REVIEW_DIR"
           claude -p "/appsec-review whole repo" \
             --add-dir "$REVIEW_DIR" \
-            --allowedTools "Read,Grep,Glob,Agent,Write,Edit,Bash(git:*),Bash(python:*),Bash(gitleaks:*),Bash(trivy:*),Bash(semgrep:*)" \
+            --allowedTools "Read,Grep,Glob,Agent,Write,Edit,Bash(git:*),Bash(gitleaks:*),Bash(trivy:*),Bash(semgrep:*)" \
+              "Bash(python -I $SKILL_DIR/method/*)" "Bash(python -I $SKILL_DIR/report/*)" \
             > "$REVIEW_DIR/$REPO-review.txt"
         '''
       }
     }
 
     stage('Gate') {
+      environment {
+        ACCEPTED = credentials('appsec-accepted-risks')   // secret file; drop it and --accepted if unused
+      }
       steps {
         script {
           def repo = sh(script: 'basename "$PWD"', returnStdout: true).trim()
@@ -182,9 +185,16 @@ credential to `ANTHROPIC_API_KEY`, run the review, then run the gate and fail th
 
 ## Choices made in the example
 
-- **Narrow permissions.** `--allowedTools` lets Claude read code, run git and Python, start the hunter and
-  verifier subagents, and use the listed scanners. `--add-dir` limits writes outside the checkout to the ledger
-  folder. Avoid `--dangerously-skip-permissions`.
+- **Narrow permissions.** `--allowedTools` lets Claude read code, run git, run Python on the skill's own scripts
+  only, start the hunter and verifier subagents, and use the listed scanners. `--add-dir` limits writes outside
+  the checkout to the ledger folder. Avoid `--dangerously-skip-permissions`, and do not widen the Python rule to
+  `Bash(python:*)`: that runs any code, including `python -c`, with `ANTHROPIC_API_KEY` in its environment.
+- **Secrets only where they are used.** Only the gate reads the accepted-risk file, so only the Gate stage binds
+  it. The review stage reads the code under review, and that code can hold text aimed at the model.
+- **Permission rules are not a sandbox.** They match the start of the command text. The Python rules still let
+  through a path such as `$SKILL_DIR/method/../../<file>.py`, and `Bash(git:*)` still allows `git -c`, which can
+  make git run a program, and `git push` to any address. The real protection is to run the review stage in a
+  container whose network reaches only the Anthropic API.
 - **Pinned skill version.** `SKILL_REF` keeps a rule change in the skill from changing CI results until you
   update it on purpose.
 - **Fresh ledger per build.** Deleting the previous ledger makes each build score its own commit. On a persistent
