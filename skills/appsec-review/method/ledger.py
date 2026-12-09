@@ -4,6 +4,9 @@ Usage:
     python -I ledger.py <coverage-ledger.json> [--inventory <inventory.json>] [--sarif <out.sarif>]
                         [--fail-on <severity>] [--accepted <accepted-risks.json>]
                                                    validate and print a coverage summary
+    python -I ledger.py --findings <findings.json> [--sarif <out.sarif>] [--fail-on <severity>]
+                        [--accepted <accepted-risks.json>]
+                                                   validate a diff run's findings file (no coverage)
     python -I test_ledger.py                       run the unit tests
 
 Exit codes: 0 valid (and, with --fail-on, no blocking finding), 1 invalid ledger, invalid accepted-risk file or
@@ -23,6 +26,9 @@ are still printed. It needs --fail-on or --sarif.
 
 A repository with more than one layer (back end, web front end, mobile app) lists them in "layers", and every
 finding then names its "layer", so the report and the result keep each layer's findings apart.
+
+--findings reads the findings file a diff run writes instead of a ledger: the same findings, with no units, so
+a pull request can be gated without a ledger. A file from a run that did not finish (stopped_early) is invalid.
 
 --sarif writes the reported findings of a valid ledger as SARIF 2.1.0 (see sarif.py), with accepted risks marked
 as suppressed, for GitHub code scanning or Jenkins Warnings. It does not change the exit code.
@@ -50,6 +56,7 @@ REVIEWED_REJECTIONS = ("critical", "bug")
 REQUIRED_TOP = ("repo", "source_ref", "profile", "scope", "units", "findings")
 REQUIRED_UNIT = ("id", "surface", "area", "status", "reviewed_paths", "checks", "finding_keys", "unresolved")
 REQUIRED_FINDING = ("key", "title", "decision", "severity", "paths")
+REQUIRED_FINDINGS_FILE = ("repo", "source_ref", "base_ref", "scope", "stopped_early", "findings")
 LAYERS = ("backend", "web-frontend", "mobile")
 
 EVIDENCE_STATES = ("covered", "finding", "blocked")
@@ -306,6 +313,27 @@ def validate(ledger, areas=None):
     return errors + check_links(units, findings)
 
 
+def validate_findings(doc):
+    """Errors for the findings file of a diff run; empty means it is valid and can be gated."""
+    if not isinstance(doc, dict):
+        return ["findings file: top level must be an object"]
+    errors = missing_keys(doc, REQUIRED_FINDINGS_FILE, "findings file") + check_layers(doc)
+    if errors:
+        return errors
+    if doc["scope"] != "diff":
+        errors.append("findings file: scope must be diff")
+    if doc["stopped_early"] is not False:
+        errors.append("findings file: the review did not finish (stopped_early must be false)")
+    findings = doc["findings"]
+    if not isinstance(findings, list) or not all(isinstance(f, dict) for f in findings):
+        return errors + ["findings file: findings must be a list of objects"]
+    errors += ["duplicate finding key '%s'" % d for d in duplicates(f.get("key") for f in findings)]
+    for finding in findings:
+        errors += check_finding(finding)
+        errors += check_finding_layer(finding, doc)
+    return errors + threat_model.check_chains(findings, gate_severity)
+
+
 def count_by(items, field):
     counts = {}
     for item in items:
@@ -464,10 +492,15 @@ def write_sarif(path, ledger, entries, today):
 
 
 def parse_args(args):
-    """{'ledger', 'inventory', 'fail_on', 'accepted', 'sarif'} from the command line, or None for bad usage."""
+    """{'ledger', 'findings', 'inventory', 'fail_on', 'accepted', 'sarif'} from the command line, or None for bad
+    usage. With --findings, 'ledger' is the findings file and --inventory is not allowed."""
+    findings = bool(args) and args[0] == "--findings"
+    if findings:
+        args = args[1:]
     if not args:
         return None
-    parsed = {"ledger": args[0], "inventory": None, "fail_on": None, "accepted": None, "sarif": None}
+    parsed = {"ledger": args[0], "findings": findings, "inventory": None, "fail_on": None, "accepted": None,
+              "sarif": None}
     options = {"--inventory": "inventory", "--fail-on": "fail_on", "--accepted": "accepted", "--sarif": "sarif"}
     rest = args[1:]
     if len(rest) % 2:
@@ -479,6 +512,8 @@ def parse_args(args):
     if parsed["fail_on"] is not None and parsed["fail_on"] not in SEVERITIES:
         return None
     if parsed["accepted"] is not None and parsed["fail_on"] is None and parsed["sarif"] is None:
+        return None
+    if findings and parsed["inventory"] is not None:
         return None
     return parsed
 
@@ -496,15 +531,19 @@ def main(args):
         print(__doc__)
         return 2
     ledger = load_json(parsed["ledger"])
-    errors = validate(ledger)
-    if not errors and parsed["inventory"]:
-        errors = check_inventory(ledger, load_json(parsed["inventory"]))
+    if parsed["findings"]:
+        errors = validate_findings(ledger)
+    else:
+        errors = validate(ledger)
+        if not errors and parsed["inventory"]:
+            errors = check_inventory(ledger, load_json(parsed["inventory"]))
     entries, accepted_errors = load_accepted(parsed["accepted"])
     errors += accepted_errors
     print_errors(errors)
     if errors:
         return 1
-    print(json.dumps(summary(ledger), indent=2, sort_keys=True))
+    if not parsed["findings"]:
+        print(json.dumps(summary(ledger), indent=2, sort_keys=True))
     print(findings_line(ledger))
     if layers_line(ledger):
         print(layers_line(ledger))
