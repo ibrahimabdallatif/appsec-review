@@ -733,5 +733,92 @@ class CliTest(TempRepo):
         self.assertIn('"files_scanned"', printed)
 
 
+class ListViewTest(TempRepo):
+    def build(self):
+        write(self.root, "package.json", "{}")
+        write(self.root, "routes/users.js", "router.get('/users/:id', show)\nconst rows = db.query(sql + id)\n")
+        write(self.root, "routes/auth.js", "res.redirect(req.query.next)\nrouter.post('/login', login)\n")
+        return inventory.build_inventory(self.root, ["node-backend"])
+
+    def listing(self, data, view="all"):
+        path = os.path.join(self.root, "inv.json")
+        with open(path, "w", encoding="utf-8") as handle:
+            json.dump(data, handle)
+        args = [path] if view == "all" else [path, view]
+        with contextlib.redirect_stdout(io.StringIO()) as out:
+            self.assertEqual(inventory.main(["--list"] + args), 0)
+        return out.getvalue()
+
+    def test_every_hit_appears_once(self):
+        data = self.build()
+        text = self.listing(data)
+        self.assertTrue(data["entry_points"] and data["sinks"])
+        self.assertEqual(len(re.findall(r"^  E ", text, re.M)), len(data["entry_points"]))
+        self.assertEqual(len(re.findall(r"^  S ", text, re.M)), len(data["sinks"]))
+        for path in data["modules"]:
+            self.assertEqual(text.splitlines().count(path), 1)
+
+    def test_views(self):
+        data = self.build()
+        self.assertNotIn("  E ", self.listing(data, "sinks"))
+        self.assertNotIn("  S ", self.listing(data, "entries"))
+        modules = self.listing(data, "modules").splitlines()
+        self.assertEqual(modules[1:], data["modules"])
+
+    def test_sink_lines_carry_no_text(self):
+        data = self.build()
+        text = self.listing(data)
+        for sink in data["sinks"]:
+            self.assertNotIn(sink["text"], text)
+        for line in re.findall(r"^  S .*$", text, re.M):
+            self.assertEqual(len(line.split()), 4)
+
+    def test_same_output_twice(self):
+        data = self.build()
+        self.assertEqual(self.listing(data), self.listing(data))
+
+    def test_two_route_example(self):
+        data = {
+            "repo": "app", "source_ref": None, "dirty": False, "stacks": ["node-backend"], "only": [],
+            "files_scanned": 2, "modules": ["routes/users.js"],
+            "entry_points": [
+                {"path": "routes/users.js", "line": 3, "stack": "node-backend", "kind": "route",
+                 "label": '"/users/:id"'},
+                {"path": "routes/users.js", "line": 7, "stack": "node-backend", "kind": "route",
+                 "label": '"/login"'}],
+            "sinks": [
+                {"path": "routes/users.js", "line": 4, "stack": "node-backend", "kind": "sql",
+                 "area": "injection-input", "text": "const rows = await db.query(...);"},
+                {"path": "routes/users.js", "line": 8, "stack": "node-backend", "kind": "redirect",
+                 "area": "access-control", "text": "res.redirect(req.query.next);"}],
+        }
+        self.assertEqual(self.listing(data), (
+            "app | node-backend | 1 module, 2 entry points, 2 sinks\n"
+            "routes/users.js\n"
+            '  E 3 route "/users/:id"\n'
+            '  E 7 route "/login"\n'
+            "  S 4 sql injection-input\n"
+            "  S 8 redirect access-control\n"))
+
+    def test_deep_surfaces_rebuild_from_the_list(self):
+        write(self.root, "package.json", "{}")
+        write(self.root, "routes/a.js", "router.get('/a', one)\nrouter.get('/a', two)\nrouter.get('/b', three)\n")
+        data = inventory.build_inventory(self.root, ["node-backend"])
+        self.assertIn(" (2)", "".join(e["surface"] for e in data["entry_points"]))
+        rebuilt, path = [], None
+        for line in self.listing(data, "entries").splitlines()[1:]:
+            if not line.startswith("  "):
+                path = line
+                continue
+            _, number, kind, label = line.strip().split(" ", 3)
+            rebuilt.append("%s#%s %s" % (path, kind, label))
+        self.assertEqual(sorted(rebuilt), sorted(e["surface"] for e in data["entry_points"]))
+
+    def test_bad_arguments_return_2(self):
+        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+            self.assertEqual(inventory.main(["--list"]), 2)
+            self.assertEqual(inventory.main(["--list", os.path.join(self.root, "missing.json")]), 2)
+
+
 if __name__ == "__main__":
     unittest.main()

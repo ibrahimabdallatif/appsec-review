@@ -135,7 +135,9 @@ never selects `deep` mode.
    step 5 (not in `diff` mode), `method/hunters.md` at step 6, `method/verifier.md` at step 8 (and
    `method/threat-model.md` section 3 for the chain pass in `diff`, and the "Findings file of a `diff` run"
    section of `method/coverage-ledger.md` at step 9 in `diff`). Read `report/` and `method/finding-contract.md` only at the report step (Report).
-5. **Seed the coverage ledger** (`standard` and `deep` only). Seed the units from the inventory, map the trust
+5. **Seed the coverage ledger** (`standard` and `deep` only). Seed the units from the inventory: read its
+   list view, `python -I <skill folder>/method/inventory.py --list <inventory path>`, not the JSON file. A `deep`
+   surface is `<path>#<kind> <label>` plus the ` (n)` an E line shows for a repeated label. Map the trust
    boundaries and any entry points the inventory missed, then write the ledger units at the mode's granularity,
    plus the hunter units, as `method/coverage-ledger.md` describes. Then write the threat model and the abuse
    path units (`method/threat-model.md`, sections 1–2). If a ledger from an earlier run exists, start from it

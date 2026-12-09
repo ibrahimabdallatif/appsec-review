@@ -157,7 +157,9 @@ review"); the validator enforces all of these. Keep rejected findings so later r
 
 ## How to build it
 
-1. **Seed** from the inventory (SKILL.md step 2, `method/inventory.py`), then add what the mapping found that the
+1. **Seed** from the inventory (SKILL.md step 2, `method/inventory.py`). Read its list view,
+   `python -I <skill folder>/method/inventory.py --list <inventory path>`, not the JSON file. A `deep` surface is
+   `<path>#<kind> <label>` plus the ` (n)` an E line shows for a repeated label. Then add what the mapping found that the
    inventory missed. For each module in the inventory's `modules` (`standard`) or each entry point `surface` in
    its `entry_points` (`deep`, used verbatim as the unit surface), add one unit per category file loaded in
    SKILL.md step 4 whose `paths` match its files, and skip categories that plainly don't apply rather than
