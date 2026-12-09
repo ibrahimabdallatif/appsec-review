@@ -12,6 +12,7 @@ printed.
 """
 import argparse
 import fnmatch
+import functools
 import json
 import os
 import re
@@ -25,7 +26,7 @@ import inventory_patterns as patterns  # noqa: E402
 MAX_BYTES = 1000000
 LABEL_CAP = 80
 TEXT_CAP = 160
-JOIN_LINES = 10  # lines read after an entry declaration that a formatter wrapped (an open parenthesis)
+JOIN_LINES = 10  # lines read after an entry declaration or sink call that a formatter wrapped (an open parenthesis)
 SKIP_PATH = re.compile(patterns.SKIP_PATH)
 TEST_PATH = re.compile(patterns.TEST_PATH)
 IMPORT_LINE = re.compile(patterns.IMPORT_LINE)
@@ -130,21 +131,29 @@ def joined_line(lines, index):
     return text
 
 
+@functools.lru_cache(maxsize=1)
+def file_lines(text):
+    """(lines, whether each is code, open parentheses of each) for a file's text, computed once for all patterns."""
+    lines = text.splitlines()
+    return lines, [is_code_line(line) for line in lines], [open_parens(line) for line in lines]
+
+
 def matching_lines(text, regex, join=False):
     """(line number, line, match) for each code line the regex matches.
 
-    With join, a line that leaves a parenthesis open (a route, decorator or annotation that a formatter wrapped)
-    is matched together with the lines after it, so a pattern that needs the closing parenthesis matches and an
-    optional argument list gives its label. The match must start on that first line, so a declaration that
-    begins on a later line is reported on its own line, once.
+    With join, a line that leaves a parenthesis open (a route, decorator, annotation or sink call that a formatter
+    wrapped) is matched together with the lines after it, so a pattern that needs the closing parenthesis or the
+    first argument matches and an optional argument list gives its label. The match must start on that first line,
+    so a call that begins on a later line is reported on its own line, once. A joined match searched the joined
+    text, which is then its match.string.
     """
     compiled = re.compile(regex)
-    lines = text.splitlines()
+    lines, code, depth = file_lines(text)
     for index, line in enumerate(lines):
-        if not is_code_line(line):
+        if not code[index]:
             continue
         match = compiled.search(line)
-        if join and open_parens(line) > 0:
+        if join and depth[index] > 0:
             joined = compiled.search(joined_line(lines, index))
             if joined is not None and joined.start() < len(line):
                 match = joined
@@ -191,8 +200,8 @@ def file_entries(path, stack, spec):
 def sink_hits(path, text, stack, spec):
     hits = []
     for kind, area, regex in spec["sinks"]:
-        hits += [{"path": path, "line": n, "stack": stack, "kind": kind, "area": area, "text": clean(line, TEXT_CAP)}
-                 for n, line, _ in matching_lines(text, regex)]
+        hits += [{"path": path, "line": n, "stack": stack, "kind": kind, "area": area,
+                  "text": clean(m.string, TEXT_CAP)} for n, _, m in matching_lines(text, regex, join=True)]
     return hits
 
 
