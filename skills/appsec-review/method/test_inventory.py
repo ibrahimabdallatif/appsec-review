@@ -597,6 +597,7 @@ class HitsTest(unittest.TestCase):
     def test_python_query_parameters_are_not_sinks(self):
         for line in ('cursor.execute("select * from t where id = %(id)s", {"id": i})',
                      "cursor.execute('update t set a = %(a)s where id = %(id)s', params)",
+                     'cursor.execute("select * from t where name = \'%(name)s\'", {"name": n})',
                      'cursor.execute("select * from t where id = %s and b = %s", (a, b))'):
             self.assertEqual(inventory.sink_hits("a.py", line, "python", patterns.PYTHON), [], line)
 
