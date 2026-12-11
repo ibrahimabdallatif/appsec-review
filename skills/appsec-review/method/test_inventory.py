@@ -585,6 +585,22 @@ class HitsTest(unittest.TestCase):
         for line in ("require __DIR__ . '/vendor/autoload.php';", "require_once 'config.php';"):
             self.assertEqual(inventory.sink_hits("a.php", line, "php", patterns.PHP), [], line)
 
+    def test_python_percent_formatting_is_a_sink(self):
+        for line in ('cursor.execute("select * from t where name = \'%s\'" % (name,))',
+                     "cursor.execute('select * from t where id = %d' %(id,))",
+                     "cursor.execute(QUERY % (card_id,))",
+                     "db.execute(sql_template % (a, b))",
+                     "cursor.execute(\n    QUERY\n    % (card_id,)\n)\n"):
+            kinds = [h["kind"] for h in inventory.sink_hits("a.py", line, "python", patterns.PYTHON)]
+            self.assertEqual(kinds, ["sql"], line)
+
+    def test_python_query_parameters_are_not_sinks(self):
+        for line in ('cursor.execute("select * from t where id = %(id)s", {"id": i})',
+                     "cursor.execute('update t set a = %(a)s where id = %(id)s', params)",
+                     'cursor.execute("select * from t where name = \'%(name)s\'", {"name": n})',
+                     'cursor.execute("select * from t where id = %s and b = %s", (a, b))'):
+            self.assertEqual(inventory.sink_hits("a.py", line, "python", patterns.PYTHON), [], line)
+
     def test_pinned_ci_and_images_are_not_sinks(self):
         for path, line in ((".github/workflows/a.yml", "      - uses: actions/checkout@" + "a" * 40 + " # v4"),
                            (".github/workflows/a.yml", "      - uses: ./.github/actions/setup"),

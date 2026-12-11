@@ -145,7 +145,7 @@ PYTHON = {
          r"\b(?:pickle|cPickle|dill|marshal|shelve)\.loads?\s*\(|\byaml\.(?:unsafe_)?load\s*\(|"
          r"\bjsonpickle\.decode\b"),
         ("sql", "injection-input",
-         r"\.execute\s*\(\s*f['\"]|\.execute\s*\([^)]*%\s*\(|\.execute\s*\([^)]*\.format\(|\.raw\s*\(|"
+         r"\.execute\s*\(\s*f['\"]|\.execute\s*\([^)]*%(?!\(\w+\)[a-zA-Z])\s*\(|\.execute\s*\([^)]*\.format\(|\.raw\s*\(|"
          r"\bRawSQL\s*\(|\.extra\s*\(|\btext\s*\(\s*f['\"]"),
         ("template", "injection-input",
          r"\brender_template_string\s*\(|\bmark_safe\s*\(|\bMarkup\s*\(|autoescape\s*=\s*False"),
