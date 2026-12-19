@@ -333,8 +333,10 @@ next-steps questions or in their request, or when the run is non-interactive. Bu
   finding its References. Include ASVS V3, WSTG-CLNT and RFC 10017 for browser findings, and MASVS, MASTG,
   MASWE, Mobile Top 10 and RFC 8252 for mobile findings, plus PCI DSS, NIST SP 800-63B-4 or RFC 9700 where
   they apply.
-- Score every finding with a CVSS 4.0 base vector and rate it by the CVSS band. Compute each score with
-  `python -I <skill folder>/report/cvss40.py "<vector>"`; never estimate.
+- Score every finding with a CVSS 4.0 base vector and rate it by the CVSS band. Compute all scores in one call:
+  `python -I <skill folder>/report/cvss40.py "<vector 1>" "<vector 2>" ...`. It prints one line per vector, in the
+  order given: the normalised vector, the score and the rating. Match each line to its finding by position;
+  never estimate.
 - Build the page from `report/report-template.html`, keeping its CSS and layout and replacing only the content.
   After writing it, embed the logos with `python -I <skill folder>/report/embed_logos.py <report.html>`.
 - Write two local files whenever a report is built, from the same finding data (`report/REPORT.md` "Saving and publishing",
