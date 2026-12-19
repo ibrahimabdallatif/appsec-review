@@ -123,11 +123,12 @@ that scores are CVSS-B.
 
 ### Compute, never estimate
 
-Run the calculator in this folder for every vector and copy its output, including the normalised `CVSS:4.0/`
-vector:
+Run the calculator in this folder once, with every vector as its own argument, and copy its output, including
+the normalised `CVSS:4.0/` vector. It prints one line per vector in the order given (vector, score, rating), so
+match each line to its finding by position:
 
 ```bash
-python -I <skill folder>/report/cvss40.py "CVSS:4.0/AV:N/AC:L/AT:N/PR:L/UI:N/VC:H/VI:N/VA:N/SC:N/SI:N/SA:N"
+python -I <skill folder>/report/cvss40.py "CVSS:4.0/AV:N/AC:L/AT:N/PR:L/UI:N/VC:H/VI:N/VA:N/SC:N/SI:N/SA:N" "<more vectors...>"
 python -I <skill folder>/report/cvss40.py --selftest   # verifies against FIRST reference scores
 ```
 
