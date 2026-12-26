@@ -2,13 +2,18 @@
 
 Usage:
     python -I inventory.py <repo> [--stack <name> ...] [--only <path prefix> ...] [--out <file>]
+    python -I inventory.py --list <inventory.json> [entries|sinks|modules]
     python -I test_inventory.py                     run the unit tests
 
 Lists the same entry points and sinks for the same commit on every run, so the coverage ledger is seeded from a
 fixed list instead of from what a run happens to notice. Stacks are detected from manifests unless --stack names
 them; --only narrows the scan to path prefixes (an endpoint or files review). Patterns live in
 inventory_patterns.py. With --out the JSON goes to that file and a summary is printed; otherwise the JSON is
-printed.
+printed. --list prints a saved inventory as a compact text list for agents to read: a header line, then each path
+once with its entry point (E) and sink (S) lines; entries or sinks keep one kind, modules prints only the paths.
+An S line has no sink text: the text stays in the JSON, and the tracer reads the code at the line.
+An E line ends with the " (n)" of a repeated label, so the deep surface "<path>#<kind> <label>" plus that suffix
+can be rebuilt from the list.
 """
 import argparse
 import fnmatch
@@ -309,6 +314,50 @@ def write_json(path, data):
         json.dump(data, handle, indent=1)
 
 
+def plural(count, word):
+    return "%d %s%s" % (count, word, "" if count == 1 else "s")
+
+
+def list_view(inventory, view="all"):
+    """Compact text of an inventory: a header, then each path once followed by its E and S lines (no sink text)."""
+    entries, sinks = inventory["entry_points"], inventory["sinks"]
+    lines = ["%s | %s | %s, %s, %s" % (
+        inventory["repo"], ", ".join(inventory["stacks"]), plural(len(inventory["modules"]), "module"),
+        plural(len(entries), "entry point"), plural(len(sinks), "sink"))]
+    entry_lines, sink_lines = {}, {}
+    if view in ("all", "entries"):
+        for e in entries:
+            base = "%s#%s %s" % (e["path"], e["kind"], e["label"])
+            repeat = e.get("surface", base)[len(base):]  # " (2)" on a repeated label, as in the deep surface
+            entry_lines.setdefault(e["path"], []).append(
+                "  E %d %s %s%s" % (e["line"], e["kind"], e["label"], repeat))
+    if view in ("all", "sinks"):
+        for s in sinks:
+            sink_lines.setdefault(s["path"], []).append(
+                "  S %d %s %s" % (s["line"], s["kind"], s["area"]))
+    paths = inventory["modules"] if view == "modules" else sorted(set(entry_lines) | set(sink_lines))
+    for path in paths:
+        lines.append(path)
+        lines += entry_lines.get(path, []) + sink_lines.get(path, [])
+    return "\n".join(lines)
+
+
+def list_main(args):
+    """--list <inventory.json> [entries|sinks|modules]: print the list view of a saved inventory."""
+    if len(args) not in (1, 2) or (len(args) == 2 and args[1] not in ("entries", "sinks", "modules")):
+        print(__doc__)
+        return 2
+    try:
+        with open(os.path.expanduser(args[0]), encoding="utf-8") as handle:
+            inventory = json.load(handle)
+        text = list_view(inventory, args[1] if len(args) == 2 else "all")
+    except (OSError, ValueError, KeyError, TypeError) as error:
+        print("cannot read inventory %s: %s" % (args[0], error), file=sys.stderr)
+        return 2
+    print(text)
+    return 0
+
+
 def normalize_prefix(prefix):
     """Repository-relative prefix with forward slashes and no leading './'."""
     prefix = prefix.replace("\\", "/")
@@ -318,6 +367,8 @@ def normalize_prefix(prefix):
 
 
 def main(args):
+    if args[:1] == ["--list"]:
+        return list_main(args[1:])
     options = parse_args(args)
     if options is None or not os.path.isdir(options.repo):
         print(__doc__)
